@@ -34,6 +34,9 @@ interface Props {
   userLocation?: { lat: number; lng: number } | null;
   activeCameraId?: string;
   routeGeometry?: Array<[number, number]>;
+  playlistIds?: string[];
+  selectionMode?: boolean;
+  onToggleSelect?: (camera: Camera) => void;
 }
 
 interface StoredLayerPreferences {
@@ -101,7 +104,7 @@ function sourceDetail(status: ApiSourceStatus, partialDetail?: string): string |
   return undefined;
 }
 
-export default function Map({ cameras, query, direction, onSelect, userLocation, activeCameraId, routeGeometry }: Props) {
+export default function Map({ cameras, query, direction, onSelect, userLocation, activeCameraId, routeGeometry, playlistIds, selectionMode, onToggleSelect }: Props) {
   const [trafficEvents, setTrafficEvents] = useState<TrafficEvent[]>([]);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
   const [eventsHealth, setEventsHealth] = useState<LayerHealth>({ status: 'loading', provider: 'TDX' });
@@ -448,6 +451,9 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
         radarImageUrl={radarImageUrl}
         activeCameraId={activeCameraId}
         routeGeometry={routeGeometry}
+        playlistIds={playlistIds}
+        selectionMode={selectionMode}
+        onToggleSelect={onToggleSelect}
       />
 
       {routeCorridor && <TripModeSummary corridor={routeCorridor} />}

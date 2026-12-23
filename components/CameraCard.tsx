@@ -48,9 +48,12 @@ interface Props {
   onClick: (c: Camera) => void;
   favorite?: boolean;
   onToggleFavorite?: (c: Camera) => void;
+  /** 在自選清單中的順序（1 起算），沒有在清單就是 undefined。 */
+  playlistOrder?: number;
+  onTogglePlaylist?: (c: Camera) => void;
 }
 
-export default function CameraCard({ camera, onClick, favorite = false, onToggleFavorite }: Props) {
+export default function CameraCard({ camera, onClick, favorite = false, onToggleFavorite, playlistOrder, onTogglePlaylist }: Props) {
   const [imgError, setImgError] = useState(false);
   const [imgLoading, setImgLoading] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -115,6 +118,26 @@ export default function CameraCard({ camera, onClick, favorite = false, onToggle
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill={favorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
             </svg>
+          </button>
+        )}
+
+        {onTogglePlaylist && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onTogglePlaylist(camera);
+            }}
+            aria-label={playlistOrder ? `從清單移除 ${camera.name}` : `加入清單 ${camera.name}`}
+            title={playlistOrder ? `清單第 ${playlistOrder} 支，點一下移除` : '加入我的清單'}
+            className="absolute left-2 bottom-2 z-30 h-8 min-w-8 px-2 rounded-full flex items-center justify-center text-[11px] font-black transition-all"
+            style={{
+              background: playlistOrder ? 'rgba(236,72,153,0.95)' : 'rgba(0,0,0,0.68)',
+              color: '#fff',
+              border: `1px solid ${playlistOrder ? 'rgba(236,72,153,1)' : 'rgba(255,255,255,0.12)'}`,
+            }}
+          >
+            {playlistOrder ? `#${playlistOrder}` : '＋清單'}
           </button>
         )}
 
