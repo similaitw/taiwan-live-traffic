@@ -24,6 +24,10 @@ import CorridorPlayer from '@/components/CorridorPlayer';
 import { buildRoadCameraSequence, buildRouteCameraSequence } from '@/lib/camera-sequence';
 import type { PlannedRoute } from '@/lib/route-routing';
 import { normalizeTrafficMode, parseRouteViaParam, serializeRouteViaParam, type TrafficMode } from '@/lib/route-plan';
+import { parsePlaylistParam, resolvePlaylistCameras, serializePlaylistParam } from '@/lib/camera-playlist';
+import { useCameraPlaylist } from '@/hooks/useCameraPlaylist';
+import PlaylistPanel from '@/components/PlaylistPanel';
+import PlaylistViewer from '@/components/PlaylistViewer';
 
 type View = 'map' | 'list';
 
@@ -82,6 +86,20 @@ export default function HomePage() {
   const restoredCameraIdRef = useRef<string | null>(null);
   const { favoriteIds, isFavorite, toggleFavorite } = useFavorites();
   const { recentIds, addRecent } = useRecentCameras();
+  const {
+    playlistIds,
+    hydrated: playlistHydrated,
+    togglePlaylist,
+    addManyToPlaylist,
+    movePlaylist,
+    removeFromPlaylist,
+    replacePlaylist,
+    clearPlaylist,
+  } = useCameraPlaylist();
+  const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null);
+  const [sharedPlaylistIds, setSharedPlaylistIds] = useState<string[] | null>(null);
   const {
     location: userLocation,
     error: geolocationError,
@@ -164,6 +182,8 @@ export default function HomePage() {
     setRouteTo(params.get('to') ?? '');
     setRouteVia(parseRouteViaParam(params.get('via')));
     setSequenceCameraId(params.get('play'));
+    const sharedList = parsePlaylistParam(params.get('list'));
+    if (sharedList.length > 0) setSharedPlaylistIds(sharedList);
     pendingCameraIdRef.current = params.get('camera');
     setUrlReady(true);
   }, []);
@@ -348,6 +368,71 @@ export default function HomePage() {
     if (window.matchMedia('(max-width: 767px)').matches) handleMobileSelect(camera);
     else handleDesktopSelect(camera);
   }, [handleDesktopSelect, handleMobileSelect]);
+
+  const playlistCameras = useMemo(() => resolvePlaylistCameras(playlistIds, cameras), [cameras, playlistIds]);
+  const playlistMissingCount = cameras.length > 0 ? playlistIds.length - playlistCameras.length : 0;
+  const playlistSuggestion = useMemo(
+    () => (activeSequence && activeSequence.cameras.length > 0
+      ? { label: activeSequence.roadNumber, ids: activeSequence.cameras.map((camera) => camera.id) }
+      : null),
+    [activeSequence],
+  );
+
+  useEffect(() => {
+    if (!playlistHydrated || !sharedPlaylistIds) return;
+    const same = sharedPlaylistIds.length === playlistIds.length && sharedPlaylistIds.every((id, index) => playlistIds[index] === id);
+    if (playlistIds.length === 0 || same) {
+      if (!same) replacePlaylist(sharedPlaylistIds);
+      setSharedPlaylistIds(null);
+      updateUrl({ list: null });
+    }
+  }, [playlistHydrated, playlistIds, replacePlaylist, sharedPlaylistIds, updateUrl]);
+
+  const handleToggleSelectionMode = useCallback(() => {
+    setSelectionMode((value) => {
+      const next = !value;
+      if (next) {
+        setView('map');
+        setMobileSelected(null);
+        if (window.matchMedia('(max-width: 767px)').matches) setPlaylistOpen(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleTogglePlaylistCamera = useCallback((camera: Camera) => togglePlaylist(camera.id), [togglePlaylist]);
+
+  const handleStartPlaylist = useCallback((index: number) => {
+    setSelectionMode(false);
+    setPlaylistOpen(false);
+    setMobileSelected(null);
+    setViewerStartIndex(index);
+  }, []);
+
+  const handleSharePlaylist = useCallback(async (): Promise<boolean> => {
+    const value = serializePlaylistParam(playlistIds);
+    if (!value) return false;
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set('list', value);
+    const shareUrl = url.toString();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: '我的監視器清單', url: shareUrl });
+        return true;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [playlistIds]);
+
+  const handleViewerOpenLive = useCallback((camera: Camera) => {
+    addRecent(camera.id);
+    setLiveCamera(camera);
+  }, [addRecent]);
+
+  const handleCloseViewer = useCallback(() => setViewerStartIndex(null), []);
 
   const favoriteIdSet = new Set(favoriteIds);
   const recentIdSet = new Set(recentIds);
@@ -583,6 +668,34 @@ export default function HomePage() {
                   </button>
                 </div>
 
+                <div className="flex items-center gap-2 mt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPlaylistOpen((value) => !value)}
+                    className="flex-1 px-3 py-2 rounded-lg text-xs font-black transition-all"
+                    style={{
+                      background: playlistOpen ? 'var(--accent-pink)' : 'rgba(236,72,153,0.12)',
+                      color: playlistOpen ? '#fff' : 'var(--accent-pink)',
+                      border: '1px solid rgba(236,72,153,0.35)',
+                    }}
+                  >
+                    ☰ 我的清單 {playlistCameras.length}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectionMode}
+                    aria-pressed={selectionMode}
+                    className="flex-1 px-3 py-2 rounded-lg text-xs font-black transition-all"
+                    style={{
+                      background: selectionMode ? 'var(--accent-provincial)' : 'rgba(255,255,255,0.04)',
+                      color: selectionMode ? '#fff' : 'var(--text-secondary)',
+                      border: `1px solid ${selectionMode ? 'transparent' : 'var(--border-subtle)'}`,
+                    }}
+                  >
+                    {selectionMode ? '✓ 點選中' : '＋ 地圖點選'}
+                  </button>
+                </div>
+
                 {nearbyRadius && !userLocation && (
                   <p className="mt-2 text-xs" style={{ color: 'var(--accent-provincial)' }}>
                     正在取得位置以顯示 {nearbyRadius} km 內監視器…
@@ -608,6 +721,8 @@ export default function HomePage() {
                   variant="sidebar"
                   favoriteIds={favoriteIds}
                   onToggleFavorite={handleToggleFavorite}
+                  playlistIds={playlistIds}
+                  onTogglePlaylist={handleTogglePlaylistCamera}
                 />
               </div>
             </aside>
@@ -621,6 +736,9 @@ export default function HomePage() {
                 userLocation={userLocation}
                 activeCameraId={activeSequence ? sequenceCameraId ?? undefined : undefined}
                 routeGeometry={trafficMode === 'route' ? plannedRoute?.geometry : undefined}
+                playlistIds={playlistIds}
+                selectionMode={selectionMode}
+                onToggleSelect={handleTogglePlaylistCamera}
               />
             </section>
           </div>
@@ -705,6 +823,35 @@ export default function HomePage() {
               </button>
             </div>
 
+            {selectionMode && (
+              <div className="absolute inset-x-3 bottom-16 z-40 flex items-center gap-2 rounded-2xl glass shadow-2xl px-3 py-2">
+                <p className="min-w-0 flex-1 text-xs font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  點地圖上的監視器加入清單，再點一次移除
+                  <span className="block text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>已選 {playlistCameras.length} 支，照點選順序編號</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { setSelectionMode(false); setPlaylistOpen(true); }}
+                  className="shrink-0 rounded-xl px-3 py-2 text-xs font-black"
+                  style={{ background: 'var(--accent-provincial)', color: '#fff' }}
+                >
+                  完成
+                </button>
+              </div>
+            )}
+
+            {!mobileSelected && !selectionMode && (
+              <button
+                type="button"
+                onClick={() => setPlaylistOpen(true)}
+                className="absolute left-3 bottom-4 z-40 h-10 rounded-full glass shadow-2xl px-3 text-xs font-black"
+                style={{ color: 'var(--accent-pink)' }}
+                aria-label={`我的監視器清單，${playlistCameras.length} 支`}
+              >
+                ☰ 清單 {playlistCameras.length}
+              </button>
+            )}
+
             {!mobileSelected && (
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 flex rounded-full overflow-hidden glass shadow-2xl p-1">
                 {(['map', 'list'] as const).map((mobileView) => (
@@ -733,7 +880,10 @@ export default function HomePage() {
                   onSelect={handleMobileSelect}
                   userLocation={userLocation}
                   activeCameraId={activeSequence ? sequenceCameraId ?? undefined : undefined}
-                routeGeometry={trafficMode === 'route' ? plannedRoute?.geometry : undefined}
+                  routeGeometry={trafficMode === 'route' ? plannedRoute?.geometry : undefined}
+                  playlistIds={playlistIds}
+                  selectionMode={selectionMode}
+                  onToggleSelect={handleTogglePlaylistCamera}
                 />
               </div>
             ) : (
@@ -744,6 +894,8 @@ export default function HomePage() {
                   onSelect={handleMobileSelect}
                   favoriteIds={favoriteIds}
                   onToggleFavorite={handleToggleFavorite}
+                  playlistIds={playlistIds}
+                  onTogglePlaylist={handleTogglePlaylistCamera}
                 />
               </div>
             )}
@@ -751,7 +903,66 @@ export default function HomePage() {
         </>
       )}
 
-      {activeSequence && activeSequence.cameras.length > 0 && (
+      {sharedPlaylistIds && (
+        <div className="fixed inset-x-3 top-3 z-[9500] mx-auto max-w-md rounded-2xl glass shadow-2xl p-3 md:top-5" role="dialog" aria-label="分享的監視器清單">
+          <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+            收到一份分享的監視器清單（{sharedPlaylistIds.length} 支），要換成這份嗎？你目前的清單有 {playlistIds.length} 支。
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => { replacePlaylist(sharedPlaylistIds); setSharedPlaylistIds(null); updateUrl({ list: null }); setPlaylistOpen(true); }}
+              className="flex-1 rounded-xl py-2 text-xs font-black"
+              style={{ background: 'var(--accent-freeway)', color: '#fff' }}
+            >
+              換成分享的清單
+            </button>
+            <button
+              type="button"
+              onClick={() => { addManyToPlaylist(sharedPlaylistIds); setSharedPlaylistIds(null); updateUrl({ list: null }); setPlaylistOpen(true); }}
+              className="flex-1 rounded-xl py-2 text-xs font-bold"
+              style={{ background: 'var(--surface-soft)', color: 'var(--text-secondary)' }}
+            >
+              加到後面
+            </button>
+            <button
+              type="button"
+              onClick={() => { setSharedPlaylistIds(null); updateUrl({ list: null }); }}
+              className="rounded-xl px-3 py-2 text-xs font-bold"
+              style={{ background: 'var(--surface-soft)', color: 'var(--text-secondary)' }}
+            >
+              不用
+            </button>
+          </div>
+        </div>
+      )}
+
+      <PlaylistPanel
+        open={playlistOpen}
+        cameras={playlistCameras}
+        missingCount={playlistMissingCount}
+        selectionMode={selectionMode}
+        onToggleSelectionMode={handleToggleSelectionMode}
+        onClose={() => setPlaylistOpen(false)}
+        onMove={movePlaylist}
+        onRemove={removeFromPlaylist}
+        onClear={clearPlaylist}
+        onStart={handleStartPlaylist}
+        onShare={handleSharePlaylist}
+        suggestion={playlistSuggestion}
+        onAddSuggestion={addManyToPlaylist}
+      />
+
+      {viewerStartIndex !== null && playlistCameras.length > 0 && (
+        <PlaylistViewer
+          cameras={playlistCameras}
+          startIndex={viewerStartIndex}
+          onClose={handleCloseViewer}
+          onOpenLive={handleViewerOpenLive}
+        />
+      )}
+
+      {activeSequence && activeSequence.cameras.length > 0 && !selectionMode && !playlistOpen && viewerStartIndex === null && (
         <CorridorPlayer
           sequence={activeSequence}
           activeCameraId={sequenceCameraId}
@@ -768,6 +979,8 @@ export default function HomePage() {
         onToggleFavorite={handleToggleFavorite}
         roadNeighbors={mobileRoadNeighbors}
         onNavigateRoad={handleMobileSelect}
+        inPlaylist={mobileSelected ? playlistIds.includes(mobileSelected.id) : false}
+        onTogglePlaylist={handleTogglePlaylistCamera}
       />
       <CameraModal camera={liveCamera} onClose={handleCloseLive} />
       {liveCamera && (

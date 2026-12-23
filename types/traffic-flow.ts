@@ -7,7 +7,7 @@ export interface TrafficFlowSegment {
   congestionLevelId?: number;
   congestionLevel?: number;
   dataCollectTime?: string;
-  source: 'tdx';
+  source: 'tdx' | 'freeway-open-data';
 }
 
 export interface TrafficFlowMapSegment extends TrafficFlowSegment {
@@ -21,7 +21,7 @@ export interface TrafficFlowMapSegment extends TrafficFlowSegment {
 }
 
 export interface TrafficFlowSourceStatus {
-  provider: 'TDX';
+  provider: 'TDX' | '高公局';
   status: 'ok' | 'disabled' | 'error';
   fetchedAt: string;
   dataCollectTime?: string;

@@ -6,6 +6,8 @@ import 'leaflet/dist/leaflet.css';
 import type { Camera } from '@/types/camera';
 import type { CmsDevice } from '@/types/cms';
 import type { RainfallStation } from '@/types/rainfall';
+import type { AirQualityStation } from '@/types/air-quality';
+import { aqiLevel } from '@/lib/air-quality-level';
 import type { TrafficEvent } from '@/types/traffic-event';
 import type { TrafficFlowMapSegment } from '@/types/traffic-flow';
 import { getDistance } from '@/lib/geo';
@@ -89,11 +91,12 @@ function rainfallLabel(amount?: number): string {
   return String(Math.round(amount));
 }
 
-function makeIcon(type: Camera['type'], active = false): L.DivIcon {
+function makeIcon(type: Camera['type'], active = false, order?: number): L.DivIcon {
   const color = COLORS[type];
+  const badge = order ? `<span style="position:absolute;left:12px;top:-10px;min-width:20px;height:20px;padding:0 5px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:#ec4899;color:#fff;border:2px solid #fff;font:800 11px/1 'JetBrains Mono',monospace;box-shadow:0 4px 12px rgba(0,0,0,.45);z-index:2">${order}</span>` : '';
   return L.divIcon({
     className: '',
-    html: `<div style="position:relative;width:24px;height:32px">${active ? '<span style="position:absolute;left:-6px;top:-5px;width:36px;height:36px;border-radius:9999px;border:3px solid rgba(255,255,255,.92);box-shadow:0 0 0 6px rgba(59,130,246,.25),0 0 28px rgba(59,130,246,.75)"></span>' : ''}<svg width="24" height="32" viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><defs><filter id="glow-${type}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2" result="blur"/><feFlood flood-color="${color}" flood-opacity="0.4" result="color"/><feComposite in="color" in2="blur" operator="in" result="glow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="M12 0C5.373 0 0 5.373 0 12c0 8 12 20 12 20S24 20 24 12C24 5.373 18.627 0 12 0z" fill="${color}" stroke="rgba(255,255,255,0.3)" stroke-width="1" filter="url(#glow-${type})"/><circle cx="12" cy="12" r="4" fill="rgba(255,255,255,0.9)"/></svg></div>`,
+    html: `<div style="position:relative;width:24px;height:32px">${badge}${active ? '<span style="position:absolute;left:-6px;top:-5px;width:36px;height:36px;border-radius:9999px;border:3px solid rgba(255,255,255,.92);box-shadow:0 0 0 6px rgba(59,130,246,.25),0 0 28px rgba(59,130,246,.75)"></span>' : ''}<svg width="24" height="32" viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><defs><filter id="glow-${type}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2" result="blur"/><feFlood flood-color="${color}" flood-opacity="0.4" result="color"/><feComposite in="color" in2="blur" operator="in" result="glow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="M12 0C5.373 0 0 5.373 0 12c0 8 12 20 12 20S24 20 24 12C24 5.373 18.627 0 12 0z" fill="${color}" stroke="rgba(255,255,255,0.3)" stroke-width="1" filter="url(#glow-${type})"/><circle cx="12" cy="12" r="4" fill="rgba(255,255,255,0.9)"/></svg></div>`,
     iconSize: [24, 32], iconAnchor: [12, 32], popupAnchor: [0, -34],
   });
 }
@@ -218,13 +221,20 @@ interface Props {
   radarImageUrl?: string;
   activeCameraId?: string;
   routeGeometry?: Array<[number, number]>;
+  /** 自選清單順序（id），地圖上的監視器會顯示編號。 */
+  playlistIds?: string[];
+  /** 點選模式：點監視器直接加入／移出清單，不開資訊視窗。 */
+  selectionMode?: boolean;
+  onToggleSelect?: (camera: Camera) => void;
+  airQualityStations?: AirQualityStation[];
 }
 
-export default function MapInner({ cameras, query, onSelect, userLocation, trafficEvents = [], trafficFlowSegments = [], cmsDevices = [], cmsPreferredCameraIds = {}, rainfallStations = [], radarImageUrl, activeCameraId, routeGeometry }: Props) {
+export default function MapInner({ cameras, query, onSelect, userLocation, trafficEvents = [], trafficFlowSegments = [], cmsDevices = [], cmsPreferredCameraIds = {}, rainfallStations = [], radarImageUrl, activeCameraId, routeGeometry, playlistIds = [], selectionMode = false, onToggleSelect, airQualityStations = [] }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const cameraLayerRef = useRef<L.LayerGroup | null>(null);
   const rainfallLayerRef = useRef<L.LayerGroup | null>(null);
+  const airLayerRef = useRef<L.LayerGroup | null>(null);
   const cmsLayerRef = useRef<L.LayerGroup | null>(null);
   const eventLayerRef = useRef<L.LayerGroup | null>(null);
   const flowLayerRef = useRef<L.LayerGroup | null>(null);
@@ -257,6 +267,7 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
     flowLayerRef.current = L.layerGroup().addTo(map);
     cameraLayerRef.current = L.layerGroup().addTo(map);
     rainfallLayerRef.current = L.layerGroup().addTo(map);
+    airLayerRef.current = L.layerGroup().addTo(map);
     cmsLayerRef.current = L.layerGroup().addTo(map);
     eventLayerRef.current = L.layerGroup().addTo(map);
     return () => {
@@ -331,16 +342,22 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
   useEffect(() => {
     const map = mapRef.current; const layer = cameraLayerRef.current;
     if (!map || !layer) return;
+    const playlistOrder = new Map(playlistIds.map((id, index) => [id, index + 1] as const));
     const createCameraMarker = (camera: Camera): L.Marker => {
       const active = camera.id === activeCameraId;
+      const order = playlistOrder.get(camera.id);
       const marker = L.marker([camera.lat, camera.lng], {
-        icon: makeIcon(camera.type, active),
-        zIndexOffset: active ? 2400 : 1000,
+        icon: makeIcon(camera.type, active, order),
+        zIndexOffset: active ? 2400 : order ? 1800 : 1000,
         title: camera.name,
       });
       const color = COLORS[camera.type];
       const preview = `<div style="width:200px;font-family:'Noto Sans TC',sans-serif"><div style="position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#0a0e1a;margin-bottom:8px;border-radius:8px;border:1px solid rgba(255,255,255,.06)"><img src="/api/proxy/snapshot?url=${encodeURIComponent(camera.snapshotUrl ?? camera.streamUrl)}" alt="${escapeHtml(camera.name)}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/></div><div style="padding:0 2px"><div style="font-weight:700;color:#e8ecf4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;margin-bottom:4px">${escapeHtml(camera.name)}</div><div style="color:#4b5563;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px;font-family:'JetBrains Mono',monospace">${escapeHtml(camera.road ?? '—')}</div><div style="padding-top:8px;border-top:1px solid rgba(255,255,255,.06);color:${color};font-size:10px;font-weight:700;text-align:center">點擊查看</div></div></div>`;
       const popup = L.popup({ maxWidth: 220, className: 'leaflet-camera-preview' }).setContent(preview);
+      if (selectionMode && onToggleSelect) {
+        marker.on('click', () => onToggleSelect(camera));
+        return marker;
+      }
       marker.on('mouseover', () => popup.setLatLng(marker.getLatLng()).openOn(map)); marker.on('mouseout', () => map.closePopup(popup));
       marker.on('click', () => { map.setView(marker.getLatLng(), Math.max(map.getZoom(), 13), { animate: true, duration: 0.8 }); map.closePopup(popup); onSelect(camera); });
       return marker;
@@ -348,9 +365,10 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
     const render = () => {
       const q = query.toLowerCase(); const bounds = map.getBounds().pad(0.35);
       const visible = cameras.filter((camera) => bounds.contains([camera.lat, camera.lng]) && (!query || camera.name.toLowerCase().includes(q) || camera.id.toLowerCase().includes(q) || (camera.road?.toLowerCase().includes(q) ?? false)));
-      const zoom = map.getZoom(); const clusters = clusterCameras(map, visible, zoom); const next = new Set<string>();
+      const zoom = map.getZoom(); const clusters = clusterCameras(map, visible, selectionMode ? Math.min(zoom + 2, 15) : zoom); const next = new Set<string>();
       for (const cluster of clusters) {
-        const signature = `${clusterSignature(cluster)}|active:${cluster.cameras.some((camera) => camera.id === activeCameraId) ? '1' : '0'}`; next.add(cluster.key); const existing = renderedMarkersRef.current.get(cluster.key); if (existing?.signature === signature) continue; if (existing) layer.removeLayer(existing.marker);
+        const orders = cluster.cameras.map((camera) => playlistOrder.get(camera.id) ?? 0).join(',');
+        const signature = `${clusterSignature(cluster)}|active:${cluster.cameras.some((camera) => camera.id === activeCameraId) ? '1' : '0'}|order:${orders}|select:${selectionMode ? 1 : 0}`; next.add(cluster.key); const existing = renderedMarkersRef.current.get(cluster.key); if (existing?.signature === signature) continue; if (existing) layer.removeLayer(existing.marker);
         const marker = cluster.cameras.length > 1 ? L.marker([cluster.lat, cluster.lng], { icon: makeClusterIcon(cluster.cameras.length), zIndexOffset: 800, title: `${cluster.cameras.length} 支監視器` }) : createCameraMarker(cluster.cameras[0]!);
         if (cluster.cameras.length > 1) marker.on('click', () => map.setView([cluster.lat, cluster.lng], Math.min(zoom + 2, 16), { animate: true, duration: 0.6 }));
         marker.addTo(layer); renderedMarkersRef.current.set(cluster.key, { marker, signature });
@@ -360,7 +378,31 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
     const schedule = () => { if (cameraFrameRef.current !== null) cancelAnimationFrame(cameraFrameRef.current); cameraFrameRef.current = requestAnimationFrame(() => { cameraFrameRef.current = null; render(); }); };
     schedule(); map.on('moveend', schedule); map.on('zoomend', schedule);
     return () => { map.off('moveend', schedule); map.off('zoomend', schedule); if (cameraFrameRef.current !== null) cancelAnimationFrame(cameraFrameRef.current); };
-  }, [activeCameraId, cameras, query, onSelect]);
+  }, [activeCameraId, cameras, query, onSelect, playlistIds, selectionMode, onToggleSelect]);
+
+  useEffect(() => {
+    const layer = airLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const station of airQualityStations) {
+      if (!Number.isFinite(station.lat) || !Number.isFinite(station.lng)) continue;
+      const level = aqiLevel(station.aqi);
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="width:34px;height:34px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${level.color};border:2px solid rgba(255,255,255,.85);box-shadow:0 6px 18px rgba(0,0,0,.38);color:#fff;font-family:'JetBrains Mono',monospace;font-weight:900;line-height:1"><span style="font-size:11px">${station.aqi ?? '?'}</span><span style="font-size:7px;margin-top:2px">AQI</span></div>`,
+        iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -20],
+      });
+      const root = document.createElement('div');
+      root.style.width = '200px'; root.style.fontFamily = "'Noto Sans TC',sans-serif";
+      const title = document.createElement('div'); title.textContent = `${station.name}${station.county ? `（${station.county}）` : ''}`; title.style.fontWeight = '800'; title.style.color = '#e8ecf4'; title.style.fontSize = '13px'; root.appendChild(title);
+      const value = document.createElement('div'); value.textContent = `AQI ${station.aqi ?? '—'} · ${station.status ?? level.label}`; value.style.marginTop = '6px'; value.style.fontWeight = '800'; value.style.color = level.color; value.style.fontSize = '12px'; root.appendChild(value);
+      const detail = document.createElement('div'); detail.textContent = [station.pm25 !== undefined ? `PM2.5 ${station.pm25}` : '', station.pm10 !== undefined ? `PM10 ${station.pm10}` : '', station.pollutant ? `主要：${station.pollutant}` : ''].filter(Boolean).join(' · '); detail.style.marginTop = '4px'; detail.style.color = '#94a3b8'; detail.style.fontSize = '10px'; root.appendChild(detail);
+      const time = formatTime(station.publishedAt); if (time) { const meta = document.createElement('div'); meta.textContent = `環境部 ${time}`; meta.style.marginTop = '4px'; meta.style.color = '#6b7280'; meta.style.fontSize = '10px'; root.appendChild(meta); }
+      L.marker([station.lat, station.lng], { icon, zIndexOffset: 1100, title: `${station.name} AQI` })
+        .bindPopup(root, { maxWidth: 230, className: 'leaflet-camera-preview' })
+        .addTo(layer);
+    }
+  }, [airQualityStations]);
 
   useEffect(() => {
     const map = mapRef.current; const layer = rainfallLayerRef.current;

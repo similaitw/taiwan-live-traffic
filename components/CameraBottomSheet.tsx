@@ -34,6 +34,8 @@ interface Props {
   onToggleFavorite?: (camera: Camera) => void;
   roadNeighbors?: RoadNeighbors | null;
   onNavigateRoad?: (camera: Camera) => void;
+  inPlaylist?: boolean;
+  onTogglePlaylist?: (camera: Camera) => void;
 }
 
 export default function CameraBottomSheet({
@@ -44,6 +46,8 @@ export default function CameraBottomSheet({
   onToggleFavorite,
   roadNeighbors,
   onNavigateRoad,
+  inPlaylist = false,
+  onTogglePlaylist,
 }: Props) {
   const [snapshotState, setSnapshotState] = useState<'loading' | 'ready' | 'error'>('loading');
   const { observation, markSnapshotSuccess, markSnapshotFailure } = usePassiveCameraStatus(camera);
@@ -235,6 +239,20 @@ export default function CameraBottomSheet({
           >
             返回地圖
           </button>
+          {onTogglePlaylist && (
+            <button
+              type="button"
+              onClick={() => onTogglePlaylist(camera)}
+              className="flex-1 py-2.5 rounded-xl text-sm font-bold"
+              style={{
+                background: inPlaylist ? 'rgba(236,72,153,0.92)' : 'rgba(236,72,153,0.12)',
+                color: inPlaylist ? '#fff' : 'var(--accent-pink)',
+                border: '1px solid rgba(236,72,153,0.4)',
+              }}
+            >
+              {inPlaylist ? '✓ 已在清單' : '＋清單'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenLive(camera)}

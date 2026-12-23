@@ -8,6 +8,7 @@ import type { RainfallResponse, RainfallStation } from '@/types/rainfall';
 import type { TrafficEvent, TrafficEventsResponse } from '@/types/traffic-event';
 import type { TrafficFlowMapSegment, TrafficFlowResponse } from '@/types/traffic-flow';
 import type { TrafficSectionsResponse } from '@/types/traffic-section';
+import type { AirQualityResponse, AirQualityStation } from '@/types/air-quality';
 import type { TravelDirection } from '@/lib/directions';
 import { getDistance } from '@/lib/geo';
 import { getCameraRoadNumber, groupCamerasByRoad, normalizeRoadNumber } from '@/lib/roads';
@@ -34,10 +35,14 @@ interface Props {
   userLocation?: { lat: number; lng: number } | null;
   activeCameraId?: string;
   routeGeometry?: Array<[number, number]>;
+  playlistIds?: string[];
+  selectionMode?: boolean;
+  onToggleSelect?: (camera: Camera) => void;
 }
 
 interface StoredLayerPreferences {
   showRadar?: boolean;
+  showAir?: boolean;
   showRainfall?: boolean;
   rainfallFilter?: RainfallLayerFilter;
   showCms?: boolean;
@@ -101,7 +106,7 @@ function sourceDetail(status: ApiSourceStatus, partialDetail?: string): string |
   return undefined;
 }
 
-export default function Map({ cameras, query, direction, onSelect, userLocation, activeCameraId, routeGeometry }: Props) {
+export default function Map({ cameras, query, direction, onSelect, userLocation, activeCameraId, routeGeometry, playlistIds, selectionMode, onToggleSelect }: Props) {
   const [trafficEvents, setTrafficEvents] = useState<TrafficEvent[]>([]);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
   const [eventsHealth, setEventsHealth] = useState<LayerHealth>({ status: 'loading', provider: 'TDX' });
@@ -130,6 +135,36 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
   const [showRadar, setShowRadar] = useState(false);
   const [radarVersion, setRadarVersion] = useState(0);
   const [layerPreferencesReady, setLayerPreferencesReady] = useState(false);
+  const [airStations, setAirStations] = useState<AirQualityStation[]>([]);
+  const [airEnabled, setAirEnabled] = useState(false);
+  const [airHealth, setAirHealth] = useState<LayerHealth>({ status: 'loading', provider: '環境部' });
+  const [showAir, setShowAir] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/air-quality')
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json() as Promise<AirQualityResponse>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setAirStations(data.stations);
+        setAirEnabled(data.enabled && data.stations.length > 0);
+        const status = data.source.status;
+        setAirHealth(sourceHealth(
+          '環境部',
+          status,
+          data.source.publishedAt ?? data.source.fetchedAt,
+          3 * 60 * 60 * 1000,
+          status === 'disabled' ? '需要環境部 API 金鑰' : status === 'error' ? '目前無法取得資料' : undefined,
+        ));
+      })
+      .catch(() => {
+        if (!cancelled) setAirHealth({ status: 'error', provider: '環境部', detail: '無法連線至空品資料' });
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     try {
@@ -137,6 +172,7 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
       if (!raw) return;
       const preferences = JSON.parse(raw) as StoredLayerPreferences;
       if (typeof preferences.showRadar === 'boolean') setShowRadar(preferences.showRadar);
+      if (typeof preferences.showAir === 'boolean') setShowAir(preferences.showAir);
       if (typeof preferences.showRainfall === 'boolean') setShowRainfall(preferences.showRainfall);
       if (isRainfallFilter(preferences.rainfallFilter)) setRainfallFilter(preferences.rainfallFilter);
       if (typeof preferences.showCms === 'boolean') setShowCms(preferences.showCms);
@@ -156,6 +192,7 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
     if (!layerPreferencesReady) return;
     const preferences: StoredLayerPreferences = {
       showRadar,
+      showAir,
       showRainfall,
       rainfallFilter,
       showCms,
@@ -176,6 +213,7 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
     flowFilter,
     layerPreferencesReady,
     rainfallFilter,
+    showAir,
     showCms,
     showRadar,
     showRainfall,
@@ -243,7 +281,7 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
       else if (sections.source.status === 'partial') status = 'partial';
 
       setFlowHealth(sourceHealth(
-        'TDX',
+        flow.source.provider,
         status,
         flow.source.dataCollectTime ?? flow.source.fetchedAt,
         10 * 60 * 1000,
@@ -445,9 +483,13 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
         cmsDevices={showCms ? filteredCmsDevices : []}
         cmsPreferredCameraIds={cmsPreferredCameraIds}
         rainfallStations={showRainfall ? filteredRainfallStations : []}
+        airQualityStations={airEnabled && showAir ? airStations : []}
         radarImageUrl={radarImageUrl}
         activeCameraId={activeCameraId}
         routeGeometry={routeGeometry}
+        playlistIds={playlistIds}
+        selectionMode={selectionMode}
+        onToggleSelect={onToggleSelect}
       />
 
       {routeCorridor && <TripModeSummary corridor={routeCorridor} />}
@@ -463,6 +505,11 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
         rainfallTotal={rainfallStations.length}
         showRadar={showRadar}
         onToggleRadar={() => setShowRadar((value) => !value)}
+        airEnabled={airEnabled}
+        airHealth={airHealth}
+        showAir={showAir}
+        onToggleAir={() => setShowAir((value) => !value)}
+        airCount={airStations.length}
         cmsEnabled={cmsEnabled}
         cmsHealth={cmsHealth}
         showCms={showCms}

@@ -8,7 +8,29 @@
 
 ## Current task
 
-### V3.5 — 真正的站內 Route Planner
+### V3.6 — 自選監視器清單 + 國道 / 壅塞 / 空品（PR，待使用者驗收）
+
+**Executor: Claude（分支 `feat/camera-playlist`）**
+
+使用者回報：要點進去、滑鼠靠近座標才會顯示，不直覺；希望能點選多台監視器、排好順序，在手機上照順序一次瀏覽。並希望加入國道與其他監視器、空氣品質、壅塞程度等駕駛參考資訊。
+
+- [x] 「我的清單」：地圖「點選模式」點一下加入、再點一下移除，地圖標記顯示順序編號。
+- [x] 清單卡片、手機監視器資訊都有「＋清單」；路線／道路模式可一鍵加入整條沿線。
+- [x] 清單面板：▲▼ 調整順序、移除、清空、分享連結（`?list=`，不用資料庫）。
+- [x] 全螢幕瀏覽：單張（左右滑動、上一支／下一支、自動 3/5/10 秒、膠捲列）與全部（一次往下滑看完、每 30 秒更新）。
+- [x] 清單存在 localStorage（最多 60 支），分享連結收到時詢問取代或加到後面。
+- [x] 國道監視器：改用高公局 MOTC 2.0 免金鑰開放資料（`history/motc20/CCTV.xml`），舊 `cctv_info.xml.gz` 為備援。
+- [x] 國道壅塞程度：沒有 TDX 金鑰時改用高公局免金鑰 `LiveTraffic.xml` + `Section.xml` + `SectionShape.xml`。
+- [x] 空氣品質：環境部 aqx_p_432，地圖 AQI 圖層；需 `MOENV_API_KEY`（免費申請），未設定時顯示未啟用。
+- [x] `/api/driving-context`：每支清單監視器附近的車速／壅塞、雨量、AQI，瀏覽時顯示在畫面上。
+- [x] Vercel Functions 區域改為 `hnd1`（東京），讓台灣政府資料來源能在時限內回應（原 iad1 抓國道資料逾時）。
+- [x] regression tests：playlist、freeway open data、driving context。
+- [x] Preview 實測（2026-12-23，hnd1）：省道 2,195 支、CWA 雨量 1,329 站正常。
+- [ ] **國道仍無資料**：`tisvcloud.freeway.gov.tw` 與 `cctvs.freeway.gov.tw` 從台灣以外連線一律 connect timeout（美東 iad1、東京 hnd1 都一樣），Vercel 沒有台灣區域。下一步：申請 TDX 金鑰後由 TDX 取國道 CCTV 清單／即時車速，國道影像改由使用者手機瀏覽器直接載入（不經 Vercel 代理）。
+- [ ] 375 / 768 / 1280 版面實測。
+- [ ] 縣市監視器：公路局 county 來源目前回傳 0 筆；改走 TDX City CCTV 需金鑰，且各縣市影像主機要加進代理白名單，另開任務。
+
+### V3.5 — 真正的站內 Route Planner（完成）
 
 **Executor: ChatGPT**
 

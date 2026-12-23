@@ -15,6 +15,8 @@ interface Props {
   variant?: 'grid' | 'sidebar';
   favoriteIds?: string[];
   onToggleFavorite?: (c: Camera) => void;
+  playlistIds?: string[];
+  onTogglePlaylist?: (c: Camera) => void;
 }
 
 export default function CameraList({
@@ -24,6 +26,8 @@ export default function CameraList({
   variant = 'grid',
   favoriteIds = [],
   onToggleFavorite,
+  playlistIds = [],
+  onTogglePlaylist,
 }: Props) {
   const [displayCount, setDisplayCount] = useState(INITIAL_LOAD);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -81,6 +85,8 @@ export default function CameraList({
               onClick={onSelect}
               favorite={favoriteIds.includes(c.id)}
               onToggleFavorite={onToggleFavorite}
+              playlistOrder={playlistIds.indexOf(c.id) + 1 || undefined}
+              onTogglePlaylist={onTogglePlaylist}
             />
           </div>
         ))}

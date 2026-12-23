@@ -2,6 +2,8 @@ import { gunzipSync } from 'zlib';
 import { XMLParser } from 'fast-xml-parser';
 import type { Camera } from '@/types/camera';
 import { normalizeCamera } from '@/lib/camera-normalizer';
+import { parseAllowedCameraUrl } from '@/lib/camera-proxy-security';
+import { describeFetchError } from '@/lib/freeway-open-data';
 
 const CCTV_INFO_URL = 'https://tisvcloud.freeway.gov.tw/cctv_info.xml.gz';
 const STREAM_BASE = 'https://cctvs.freeway.gov.tw/live-view/mjpg/video.cgi?camera=';
@@ -17,10 +19,90 @@ interface RawCCTV {
   [key: string]: unknown;
 }
 
+const MOTC20_CCTV_URL = 'https://tisvcloud.freeway.gov.tw/history/motc20/CCTV.xml';
+
+function textOf(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return textOf(record.Zh_tw) ?? textOf(record.Name) ?? textOf(record['#text']);
+  }
+  return undefined;
+}
+
+function allowedUrl(value?: string): string | undefined {
+  if (!value) return undefined;
+  try {
+    return parseAllowedCameraUrl(value).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+const DIRECTION_LABEL: Record<string, string> = { N: '北向', S: '南向', E: '東向', W: '西向' };
+
+/** 高公局 MOTC 2.0 格式（history/motc20/CCTV.xml）轉成 Camera；欄位與 TDX 相同。 */
+export function normalizeFreewayMotc20Cctv(items: unknown[]): Camera[] {
+  const cameras: Camera[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const id = textOf(record.CCTVID);
+    const lat = Number(record.PositionLat);
+    const lng = Number(record.PositionLon);
+    if (!id || !Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) continue;
+    const roadName = textOf(record.RoadName);
+    const mileText = textOf(record.LocationMile);
+    const directionCode = textOf(record.RoadDirection);
+    // 只接受影像代理白名單內的網址；否則退回高公局標準串流位址。
+    const videoUrl = allowedUrl(textOf(record.VideoStreamURL)) ?? `${STREAM_BASE}${id}`;
+    cameras.push(normalizeCamera({
+      id: `freeway-${id}`,
+      name: roadName ? `${roadName}${mileText ? ` ${mileText}` : ''}` : id,
+      type: 'freeway' as const,
+      lat,
+      lng,
+      streamUrl: videoUrl,
+      snapshotUrl: allowedUrl(textOf(record.VideoImageURL)),
+      road: roadName,
+      provider: '高速公路局',
+      mile: mileText,
+      direction: directionCode ? DIRECTION_LABEL[directionCode] ?? directionCode : undefined,
+    }));
+  }
+  return cameras;
+}
+
+async function fetchMotc20FreewayCameras(): Promise<Camera[]> {
+  const res = await fetch(MOTC20_CCTV_URL, { signal: AbortSignal.timeout(15_000), cache: 'no-store' });
+  if (!res.ok) throw new Error(`motc20 CCTV HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const isGzip = buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+  const xml = (isGzip ? gunzipSync(buf) : buf).toString('utf-8');
+  const parsed = new XMLParser({ ignoreAttributes: true, parseTagValue: false, trimValues: true }).parse(xml);
+  const list = parsed?.CCTVList?.CCTVs?.CCTV ?? parsed?.CCTVs?.CCTV ?? [];
+  return normalizeFreewayMotc20Cctv(Array.isArray(list) ? list : [list]);
+}
+
 export async function fetchFreewayCameras(): Promise<Camera[]> {
   try {
+    const cameras = await fetchMotc20FreewayCameras();
+    if (cameras.length > 0) {
+      console.log(`[freeway] motc20 fetched ${cameras.length} cameras`);
+      return cameras;
+    }
+    console.warn('[freeway] motc20 returned 0 cameras, trying cctv_info.xml.gz');
+  } catch (error) {
+    console.warn('[freeway] motc20 error:', describeFetchError(error), ', trying cctv_info.xml.gz');
+  }
+  return fetchLegacyFreewayCameras();
+}
+
+async function fetchLegacyFreewayCameras(): Promise<Camera[]> {
+  try {
     const res = await fetch(CCTV_INFO_URL, {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       console.warn(`[freeway] fetch failed: ${res.status}, returning empty list`);
@@ -60,7 +142,7 @@ export async function fetchFreewayCameras(): Promise<Camera[]> {
     console.log(`[freeway] fetched ${result.length} cameras`);
     return result;
   } catch (error) {
-    console.warn(`[freeway] error:`, error instanceof Error ? error.message : String(error), ', returning empty list');
+    console.warn(`[freeway] error:`, describeFetchError(error), ', returning empty list');
     return [];
   }
 }
