@@ -65,3 +65,17 @@ test('normalizes MOTC 2.0 freeway CCTV and keeps stream URLs on the allowlist', 
   assert.equal(cameras[0]!.mile, 0.63);
   assert.ok(cameras[1]!.streamUrl.startsWith('https://cctvs.freeway.gov.tw/'));
 });
+
+test('normalizes TDX freeway CCTV JSON with the same fields', async () => {
+  const { normalizeTdxFreewayCctv } = await import('../lib/freeway');
+  const cameras = normalizeTdxFreewayCctv({
+    UpdateTime: '2026-12-23T08:00:00+08:00',
+    CCTVs: [
+      { CCTVID: 'CCTV-N5-S-30.000-M', VideoStreamURL: 'http://cctvs.freeway.gov.tw/live-view/mjpg/video.cgi?camera=50300', PositionLon: 121.79, PositionLat: 24.83, RoadName: '國道5號', RoadDirection: 'S', LocationMile: '30K+000' },
+    ],
+  });
+  assert.equal(cameras.length, 1);
+  assert.equal(cameras[0]!.id, 'freeway-CCTV-N5-S-30.000-M');
+  assert.equal(cameras[0]!.road, '國5');
+  assert.equal(normalizeTdxFreewayCctv([]).length, 0);
+});

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { Camera } from '@/types/camera';
-import { PLAYLIST_MAX, playlistSnapshotUrl } from '@/lib/camera-playlist';
+import { PLAYLIST_MAX } from '@/lib/camera-playlist';
+import CameraSnapshotImage from './CameraSnapshotImage';
 
 interface Props {
   open: boolean;
@@ -139,7 +140,6 @@ export default function PlaylistPanel({
           ) : (
             <ol className="space-y-1.5" aria-label="清單順序">
               {cameras.map((camera, index) => {
-                const thumb = playlistSnapshotUrl(camera);
                 return (
                   <li
                     key={camera.id}
@@ -159,7 +159,7 @@ export default function PlaylistPanel({
                       style={{ background: 'var(--bg-secondary)' }}
                       aria-label={`從第 ${index + 1} 支開始瀏覽：${camera.name}`}
                     >
-                      {thumb && <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                      <CameraSnapshotImage camera={camera} alt="" loading="lazy" className="h-full w-full object-cover" />
                     </button>
                     <button type="button" onClick={() => onStart(index)} className="min-w-0 flex-1 text-left">
                       <span className="block truncate text-xs font-bold" style={{ color: 'var(--text-primary)' }}>{camera.name}</span>

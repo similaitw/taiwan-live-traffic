@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { travelDirectionLabel } from '@/lib/directions';
 import { getCameraSequencePosition, type CameraSequenceSegment } from '@/lib/camera-sequence';
 import type { Camera } from '@/types/camera';
+import { cameraSnapshotSource } from '@/lib/camera-image';
+import CameraSnapshotImage from './CameraSnapshotImage';
 
 const AUTOPLAY_KEY = 'taiwan-live-traffic:corridor-autoplay:v1';
 const SPEED_KEY = 'taiwan-live-traffic:corridor-speed:v1';
@@ -66,10 +68,7 @@ export default function CorridorPlayer({ sequence, activeCameraId, onActiveChang
 
   if (!camera || sequence.cameras.length === 0) return null;
 
-  const snapshotSource = camera.snapshotUrl || camera.streamUrl;
-  const snapshotUrl = snapshotSource
-    ? `/api/proxy/snapshot?url=${encodeURIComponent(snapshotSource)}&t=${encodeURIComponent(camera.id)}`
-    : null;
+  const snapshotUrl = cameraSnapshotSource(camera)?.src ?? null;
   const directionLabel = sequence.direction ? travelDirectionLabel(sequence.direction) : '全部方向';
 
   const go = (index: number) => {
@@ -137,7 +136,7 @@ export default function CorridorPlayer({ sequence, activeCameraId, onActiveChang
             aria-label={`查看 ${camera.name}`}
           >
             {snapshotUrl ? (
-              <img key={camera.id} src={snapshotUrl} alt={camera.name} className="h-full w-full object-cover" />
+              <CameraSnapshotImage key={camera.id} camera={camera} alt={camera.name} className="h-full w-full object-cover" />
             ) : (
               <span className="absolute inset-0 flex items-center justify-center text-[9px]" style={{ color: 'var(--text-muted)' }}>無快照</span>
             )}
