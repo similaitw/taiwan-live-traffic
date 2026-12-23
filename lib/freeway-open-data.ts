@@ -70,8 +70,25 @@ export function parseFreewayXml(xml: string): unknown {
   return parser.parse(xml);
 }
 
+/** fetch 失敗時把底層原因（例如憑證或連線錯誤代碼）帶出來，方便從 log 判斷。 */
+export function describeFetchError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = (error as Error & { cause?: unknown }).cause;
+  if (cause && typeof cause === 'object') {
+    const record = cause as { code?: unknown; message?: unknown };
+    const detail = [record.code, record.message].filter((value) => typeof value === 'string' && value).join(' ');
+    if (detail) return `${error.message} (${detail})`;
+  }
+  return error.message;
+}
+
 export async function fetchFreewayOpenXml(url: string): Promise<unknown> {
-  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  let response: Response;
+  try {
+    response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (error) {
+    throw new Error(`${url}: ${describeFetchError(error)}`);
+  }
   if (!response.ok) throw new Error(`${url} HTTP ${response.status}`);
   const buffer = Buffer.from(await response.arrayBuffer());
   const isGzip = buffer.length > 2 && buffer[0] === 0x1f && buffer[1] === 0x8b;

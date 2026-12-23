@@ -3,6 +3,7 @@ import { XMLParser } from 'fast-xml-parser';
 import type { Camera } from '@/types/camera';
 import { normalizeCamera } from '@/lib/camera-normalizer';
 import { parseAllowedCameraUrl } from '@/lib/camera-proxy-security';
+import { describeFetchError } from '@/lib/freeway-open-data';
 
 const CCTV_INFO_URL = 'https://tisvcloud.freeway.gov.tw/cctv_info.xml.gz';
 const STREAM_BASE = 'https://cctvs.freeway.gov.tw/live-view/mjpg/video.cgi?camera=';
@@ -93,7 +94,7 @@ export async function fetchFreewayCameras(): Promise<Camera[]> {
     }
     console.warn('[freeway] motc20 returned 0 cameras, trying cctv_info.xml.gz');
   } catch (error) {
-    console.warn('[freeway] motc20 error:', error instanceof Error ? error.message : String(error), ', trying cctv_info.xml.gz');
+    console.warn('[freeway] motc20 error:', describeFetchError(error), ', trying cctv_info.xml.gz');
   }
   return fetchLegacyFreewayCameras();
 }
@@ -141,7 +142,7 @@ async function fetchLegacyFreewayCameras(): Promise<Camera[]> {
     console.log(`[freeway] fetched ${result.length} cameras`);
     return result;
   } catch (error) {
-    console.warn(`[freeway] error:`, error instanceof Error ? error.message : String(error), ', returning empty list');
+    console.warn(`[freeway] error:`, describeFetchError(error), ', returning empty list');
     return [];
   }
 }
