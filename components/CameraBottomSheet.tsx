@@ -5,6 +5,8 @@ import type { Camera, CameraStatus } from '@/types/camera';
 import type { RoadNeighbors } from '@/lib/roads';
 import { usePassiveCameraStatus } from '@/hooks/usePassiveCameraStatus';
 import CameraShareButton from './CameraShareButton';
+import CameraSnapshotImage from './CameraSnapshotImage';
+import { cameraSnapshotSource } from '@/lib/camera-image';
 import RoadCameraNavigator from './RoadCameraNavigator';
 
 const TYPE_LABEL: Record<Camera['type'], string> = {
@@ -66,10 +68,7 @@ export default function CameraBottomSheet({
 
   if (!camera) return null;
 
-  const previewSrc = camera.snapshotUrl || camera.streamUrl;
-  const proxySnapshot = previewSrc
-    ? `/api/proxy/snapshot?url=${encodeURIComponent(previewSrc)}&t=${camera.id}`
-    : null;
+  const proxySnapshot = cameraSnapshotSource(camera)?.src ?? null;
   const typeStyle = TYPE_STYLES[camera.type];
   const passiveStatus = STATUS_PRESENTATION[observation.status];
   const checkedAt = observation.lastCheckedAt
@@ -161,8 +160,9 @@ export default function CameraBottomSheet({
                       style={{ border: '2px solid var(--border-subtle)', borderTopColor: 'var(--accent-freeway)' }} />
                   </div>
                 )}
-                <img
-                  src={proxySnapshot}
+                <CameraSnapshotImage
+                  key={camera.id}
+                  camera={camera}
                   alt={camera.name}
                   className="w-full h-full object-cover"
                   style={{ opacity: snapshotState === 'ready' ? 1 : 0 }}
