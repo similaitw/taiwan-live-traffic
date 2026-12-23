@@ -246,7 +246,7 @@ export default function Map({ cameras, query, direction, onSelect, userLocation,
       else if (sections.source.status === 'partial') status = 'partial';
 
       setFlowHealth(sourceHealth(
-        'TDX',
+        flow.source.provider,
         status,
         flow.source.dataCollectTime ?? flow.source.fetchedAt,
         10 * 60 * 1000,

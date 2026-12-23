@@ -10,11 +10,11 @@ export interface TrafficSection {
   start?: string;
   end?: string;
   paths: TrafficSectionPath[];
-  source: 'tdx';
+  source: 'tdx' | 'freeway-open-data';
 }
 
 export interface TrafficSectionsSourceStatus {
-  provider: 'TDX';
+  provider: 'TDX' | '高公局';
   status: 'ok' | 'partial' | 'disabled' | 'error';
   fetchedAt: string;
   warnings?: string[];
