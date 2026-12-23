@@ -27,6 +27,12 @@ interface Props {
   showRadar: boolean;
   onToggleRadar: () => void;
 
+  airEnabled?: boolean;
+  airHealth?: LayerHealth;
+  showAir?: boolean;
+  onToggleAir?: () => void;
+  airCount?: number;
+
   cmsEnabled: boolean;
   cmsHealth: LayerHealth;
   showCms: boolean;
@@ -164,11 +170,13 @@ export default function MapLayerControls(props: Props) {
   }, [open]);
 
   const availableLayerCount = 1
+    + (props.airEnabled ? 1 : 0)
     + (props.rainfallEnabled ? 1 : 0)
     + (props.cmsEnabled ? 1 : 0)
     + (props.flowEnabled ? 1 : 0)
     + (props.eventsEnabled ? 1 : 0);
   const activeLayerCount = Number(props.showRadar)
+    + Number(Boolean(props.airEnabled && props.showAir))
     + Number(props.rainfallEnabled && props.showRainfall)
     + Number(props.cmsEnabled && props.showCms)
     + Number(props.flowEnabled && props.showFlow)
@@ -234,6 +242,18 @@ export default function MapLayerControls(props: Props) {
                     <option value="all">全部雨量站</option>
                   </select>
                 </div>
+              )}
+              {props.onToggleAir && props.airHealth && (
+                <LayerToggle
+                  label="空氣品質 AQI"
+                  icon="🌫"
+                  active={Boolean(props.airEnabled && props.showAir)}
+                  onClick={props.onToggleAir}
+                  count={props.airEnabled ? props.airCount : undefined}
+                  accent="#22c55e"
+                  disabled={!props.airEnabled}
+                  health={props.airHealth}
+                />
               )}
             </div>
           </section>

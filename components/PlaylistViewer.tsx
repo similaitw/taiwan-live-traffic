@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Camera } from '@/types/camera';
 import { playlistSnapshotUrl, snapshotRefreshBucket } from '@/lib/camera-playlist';
+import { aqiLevel } from '@/lib/air-quality-level';
+import { congestionLevelInfo } from '@/lib/congestion-level';
+import type { CameraDrivingContext } from '@/lib/driving-context';
+import { useDrivingContext } from '@/hooks/useDrivingContext';
 
 const SPEEDS = [3000, 5000, 10000] as const;
 const LAYOUT_KEY = 'taiwan-live-traffic:playlist-layout:v1';
@@ -24,6 +28,64 @@ function cameraMeta(camera: Camera): string {
   return [camera.road, camera.direction, camera.mile !== undefined ? `${camera.mile}K` : undefined]
     .filter(Boolean)
     .join(' · ');
+}
+
+function ContextChips({ context, compact = false }: { context?: CameraDrivingContext; compact?: boolean }) {
+  if (!context) return null;
+  const chips: Array<{ key: string; text: string; color: string; title: string }> = [];
+  if (context.traffic) {
+    const info = congestionLevelInfo(context.traffic.congestionLevel);
+    chips.push({
+      key: 'traffic',
+      text: `${context.traffic.speed !== undefined ? `${Math.round(context.traffic.speed)} km/h ` : ''}${info.label}`,
+      color: info.color,
+      title: `附近國道路段：${[context.traffic.road, context.traffic.section].filter(Boolean).join(' ')}`,
+    });
+  }
+  if (context.rain) {
+    const amount = context.rain.past1Hr;
+    chips.push({
+      key: 'rain',
+      text: amount === undefined ? '雨量 —' : amount > 0 ? `雨 ${amount} mm/h` : '無雨',
+      color: amount && amount >= 10 ? '#f97316' : amount && amount > 0 ? '#38bdf8' : '#64748b',
+      title: `雨量站：${context.rain.station}（${context.rain.distanceKm} km）`,
+    });
+  }
+  if (context.air) {
+    const level = aqiLevel(context.air.aqi);
+    chips.push({
+      key: 'air',
+      text: `AQI ${context.air.aqi ?? '—'}${compact ? '' : ` ${context.air.status ?? level.label}`}`,
+      color: level.color,
+      title: `空品測站：${context.air.station}（${context.air.distanceKm} km）`,
+    });
+  }
+  if (chips.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-label="附近駕駛參考資訊">
+      {chips.map((chip) => (
+        <span
+          key={chip.key}
+          title={chip.title}
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+          style={{ background: `${chip.color}22`, color: chip.color, border: `1px solid ${chip.color}55` }}
+        >
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: chip.color }} />
+          {chip.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function contextSourceLine(context?: CameraDrivingContext): string | undefined {
+  if (!context) return undefined;
+  const parts = [
+    context.traffic ? `路況：${[context.traffic.road, context.traffic.section].filter(Boolean).join(' ')}` : '',
+    context.rain ? `雨量：${context.rain.station} ${context.rain.distanceKm}km` : '',
+    context.air ? `空品：${context.air.station} ${context.air.distanceKm}km` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : undefined;
 }
 
 function useRefreshBucket(): string {
@@ -86,6 +148,7 @@ export default function PlaylistViewer({ cameras, startIndex, onClose, onOpenLiv
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const filmstripRef = useRef<HTMLDivElement>(null);
   const bucket = useRefreshBucket();
+  const { contexts } = useDrivingContext(cameras);
   const total = cameras.length;
   const camera = cameras[index];
 
@@ -258,6 +321,10 @@ export default function PlaylistViewer({ cameras, startIndex, onClose, onOpenLiv
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-black" style={{ color: 'var(--text-primary)' }}>{camera.name}</div>
                 <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>{cameraMeta(camera) || camera.id}</div>
+                <div className="mt-1.5"><ContextChips context={contexts[camera.id]} /></div>
+                {contextSourceLine(contexts[camera.id]) && (
+                  <div className="mt-1 truncate text-[9px]" style={{ color: 'var(--text-muted)' }}>{contextSourceLine(contexts[camera.id])}</div>
+                )}
               </div>
               <button
                 type="button"
@@ -350,6 +417,7 @@ export default function PlaylistViewer({ cameras, startIndex, onClose, onOpenLiv
                   <div className="px-3 py-2">
                     <div className="truncate text-xs font-black" style={{ color: 'var(--text-primary)' }}>{item.name}</div>
                     <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{cameraMeta(item) || item.id}</div>
+                    <div className="mt-1.5"><ContextChips context={contexts[item.id]} compact /></div>
                   </div>
                 </button>
               </li>

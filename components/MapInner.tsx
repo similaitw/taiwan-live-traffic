@@ -6,6 +6,8 @@ import 'leaflet/dist/leaflet.css';
 import type { Camera } from '@/types/camera';
 import type { CmsDevice } from '@/types/cms';
 import type { RainfallStation } from '@/types/rainfall';
+import type { AirQualityStation } from '@/types/air-quality';
+import { aqiLevel } from '@/lib/air-quality-level';
 import type { TrafficEvent } from '@/types/traffic-event';
 import type { TrafficFlowMapSegment } from '@/types/traffic-flow';
 import { getDistance } from '@/lib/geo';
@@ -224,13 +226,15 @@ interface Props {
   /** 點選模式：點監視器直接加入／移出清單，不開資訊視窗。 */
   selectionMode?: boolean;
   onToggleSelect?: (camera: Camera) => void;
+  airQualityStations?: AirQualityStation[];
 }
 
-export default function MapInner({ cameras, query, onSelect, userLocation, trafficEvents = [], trafficFlowSegments = [], cmsDevices = [], cmsPreferredCameraIds = {}, rainfallStations = [], radarImageUrl, activeCameraId, routeGeometry, playlistIds = [], selectionMode = false, onToggleSelect }: Props) {
+export default function MapInner({ cameras, query, onSelect, userLocation, trafficEvents = [], trafficFlowSegments = [], cmsDevices = [], cmsPreferredCameraIds = {}, rainfallStations = [], radarImageUrl, activeCameraId, routeGeometry, playlistIds = [], selectionMode = false, onToggleSelect, airQualityStations = [] }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const cameraLayerRef = useRef<L.LayerGroup | null>(null);
   const rainfallLayerRef = useRef<L.LayerGroup | null>(null);
+  const airLayerRef = useRef<L.LayerGroup | null>(null);
   const cmsLayerRef = useRef<L.LayerGroup | null>(null);
   const eventLayerRef = useRef<L.LayerGroup | null>(null);
   const flowLayerRef = useRef<L.LayerGroup | null>(null);
@@ -263,6 +267,7 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
     flowLayerRef.current = L.layerGroup().addTo(map);
     cameraLayerRef.current = L.layerGroup().addTo(map);
     rainfallLayerRef.current = L.layerGroup().addTo(map);
+    airLayerRef.current = L.layerGroup().addTo(map);
     cmsLayerRef.current = L.layerGroup().addTo(map);
     eventLayerRef.current = L.layerGroup().addTo(map);
     return () => {
@@ -374,6 +379,30 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
     schedule(); map.on('moveend', schedule); map.on('zoomend', schedule);
     return () => { map.off('moveend', schedule); map.off('zoomend', schedule); if (cameraFrameRef.current !== null) cancelAnimationFrame(cameraFrameRef.current); };
   }, [activeCameraId, cameras, query, onSelect, playlistIds, selectionMode, onToggleSelect]);
+
+  useEffect(() => {
+    const layer = airLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const station of airQualityStations) {
+      if (!Number.isFinite(station.lat) || !Number.isFinite(station.lng)) continue;
+      const level = aqiLevel(station.aqi);
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="width:34px;height:34px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${level.color};border:2px solid rgba(255,255,255,.85);box-shadow:0 6px 18px rgba(0,0,0,.38);color:#fff;font-family:'JetBrains Mono',monospace;font-weight:900;line-height:1"><span style="font-size:11px">${station.aqi ?? '?'}</span><span style="font-size:7px;margin-top:2px">AQI</span></div>`,
+        iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -20],
+      });
+      const root = document.createElement('div');
+      root.style.width = '200px'; root.style.fontFamily = "'Noto Sans TC',sans-serif";
+      const title = document.createElement('div'); title.textContent = `${station.name}${station.county ? `（${station.county}）` : ''}`; title.style.fontWeight = '800'; title.style.color = '#e8ecf4'; title.style.fontSize = '13px'; root.appendChild(title);
+      const value = document.createElement('div'); value.textContent = `AQI ${station.aqi ?? '—'} · ${station.status ?? level.label}`; value.style.marginTop = '6px'; value.style.fontWeight = '800'; value.style.color = level.color; value.style.fontSize = '12px'; root.appendChild(value);
+      const detail = document.createElement('div'); detail.textContent = [station.pm25 !== undefined ? `PM2.5 ${station.pm25}` : '', station.pm10 !== undefined ? `PM10 ${station.pm10}` : '', station.pollutant ? `主要：${station.pollutant}` : ''].filter(Boolean).join(' · '); detail.style.marginTop = '4px'; detail.style.color = '#94a3b8'; detail.style.fontSize = '10px'; root.appendChild(detail);
+      const time = formatTime(station.publishedAt); if (time) { const meta = document.createElement('div'); meta.textContent = `環境部 ${time}`; meta.style.marginTop = '4px'; meta.style.color = '#6b7280'; meta.style.fontSize = '10px'; root.appendChild(meta); }
+      L.marker([station.lat, station.lng], { icon, zIndexOffset: 1100, title: `${station.name} AQI` })
+        .bindPopup(root, { maxWidth: 230, className: 'leaflet-camera-preview' })
+        .addTo(layer);
+    }
+  }, [airQualityStations]);
 
   useEffect(() => {
     const map = mapRef.current; const layer = rainfallLayerRef.current;
