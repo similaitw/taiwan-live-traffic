@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Camera } from '@/types/camera';
-import { playlistSnapshotUrl, snapshotRefreshBucket } from '@/lib/camera-playlist';
+import { snapshotRefreshBucket } from '@/lib/camera-playlist';
+import { cameraSnapshotSource } from '@/lib/camera-image';
+import CameraSnapshotImage from './CameraSnapshotImage';
 import { aqiLevel } from '@/lib/air-quality-level';
 import { congestionLevelInfo } from '@/lib/congestion-level';
 import type { CameraDrivingContext } from '@/lib/driving-context';
@@ -101,7 +103,7 @@ function useRefreshBucket(): string {
 
 function Snapshot({ camera, bucket, className }: { camera: Camera; bucket: string; className?: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const src = playlistSnapshotUrl(camera, bucket);
+  const src = cameraSnapshotSource(camera, bucket)?.src;
 
   useEffect(() => {
     setState('loading');
@@ -127,8 +129,9 @@ function Snapshot({ camera, bucket, className }: { camera: Camera; bucket: strin
           目前無法取得快照，可試試開直播
         </div>
       )}
-      <img
-        src={src}
+      <CameraSnapshotImage
+        camera={camera}
+        bucket={bucket}
         alt={camera.name}
         loading="lazy"
         className="h-full w-full object-contain"

@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import type { Camera, CameraStatus } from '@/types/camera';
 import { usePassiveCameraStatus } from '@/hooks/usePassiveCameraStatus';
+import { cameraSnapshotSource } from '@/lib/camera-image';
+import CameraSnapshotImage from './CameraSnapshotImage';
 
 const TYPE_LABEL: Record<Camera['type'], string> = {
   freeway: '國道',
@@ -58,10 +60,7 @@ export default function CameraCard({ camera, onClick, favorite = false, onToggle
   const [imgLoading, setImgLoading] = useState(true);
   const [hovered, setHovered] = useState(false);
   const { observation, markSnapshotSuccess, markSnapshotFailure } = usePassiveCameraStatus(camera);
-  const previewSrc = camera.snapshotUrl || camera.streamUrl;
-  const proxyUrl = previewSrc
-    ? `/api/proxy/snapshot?url=${encodeURIComponent(previewSrc)}&t=${camera.id}`
-    : null;
+  const proxyUrl = cameraSnapshotSource(camera)?.src ?? null;
 
   const typeStyle = TYPE_STYLES[camera.type];
   const statusStyle = STATUS_STYLES[observation.status];
@@ -152,9 +151,9 @@ export default function CameraCard({ camera, onClick, favorite = false, onToggle
                 </svg>
               </div>
             )}
-            <img
+            <CameraSnapshotImage
               loading="lazy"
-              src={proxyUrl}
+              camera={camera}
               alt={camera.name}
               className="w-full h-full object-cover transition-transform duration-500"
               style={{ transform: hovered ? 'scale(1.08)' : 'scale(1)', opacity: imgLoading ? 0 : 1 }}

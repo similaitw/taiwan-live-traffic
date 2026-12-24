@@ -11,6 +11,7 @@ import { aqiLevel } from '@/lib/air-quality-level';
 import type { TrafficEvent } from '@/types/traffic-event';
 import type { TrafficFlowMapSegment } from '@/types/traffic-flow';
 import { getDistance } from '@/lib/geo';
+import { cameraSnapshotSource } from '@/lib/camera-image';
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -352,7 +353,7 @@ export default function MapInner({ cameras, query, onSelect, userLocation, traff
         title: camera.name,
       });
       const color = COLORS[camera.type];
-      const preview = `<div style="width:200px;font-family:'Noto Sans TC',sans-serif"><div style="position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#0a0e1a;margin-bottom:8px;border-radius:8px;border:1px solid rgba(255,255,255,.06)"><img src="/api/proxy/snapshot?url=${encodeURIComponent(camera.snapshotUrl ?? camera.streamUrl)}" alt="${escapeHtml(camera.name)}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/></div><div style="padding:0 2px"><div style="font-weight:700;color:#e8ecf4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;margin-bottom:4px">${escapeHtml(camera.name)}</div><div style="color:#4b5563;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px;font-family:'JetBrains Mono',monospace">${escapeHtml(camera.road ?? '—')}</div><div style="padding-top:8px;border-top:1px solid rgba(255,255,255,.06);color:${color};font-size:10px;font-weight:700;text-align:center">點擊查看</div></div></div>`;
+      const preview = `<div style="width:200px;font-family:'Noto Sans TC',sans-serif"><div style="position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#0a0e1a;margin-bottom:8px;border-radius:8px;border:1px solid rgba(255,255,255,.06)"><img src="${escapeHtml(cameraSnapshotSource(camera)?.src ?? '')}" referrerpolicy="no-referrer" alt="${escapeHtml(camera.name)}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/></div><div style="padding:0 2px"><div style="font-weight:700;color:#e8ecf4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;margin-bottom:4px">${escapeHtml(camera.name)}</div><div style="color:#4b5563;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px;font-family:'JetBrains Mono',monospace">${escapeHtml(camera.road ?? '—')}</div><div style="padding-top:8px;border-top:1px solid rgba(255,255,255,.06);color:${color};font-size:10px;font-weight:700;text-align:center">點擊查看</div></div></div>`;
       const popup = L.popup({ maxWidth: 220, className: 'leaflet-camera-preview' }).setContent(preview);
       if (selectionMode && onToggleSelect) {
         marker.on('click', () => onToggleSelect(camera));

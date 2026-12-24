@@ -4,6 +4,7 @@ import type { Camera } from '@/types/camera';
 import { normalizeCamera } from '@/lib/camera-normalizer';
 import { parseAllowedCameraUrl } from '@/lib/camera-proxy-security';
 import { describeFetchError } from '@/lib/freeway-open-data';
+import { getTdxAccessToken, hasTdxCredentials } from '@/lib/tdx-auth';
 
 const CCTV_INFO_URL = 'https://tisvcloud.freeway.gov.tw/cctv_info.xml.gz';
 const STREAM_BASE = 'https://cctvs.freeway.gov.tw/live-view/mjpg/video.cgi?camera=';
@@ -85,7 +86,42 @@ async function fetchMotc20FreewayCameras(): Promise<Camera[]> {
   return normalizeFreewayMotc20Cctv(Array.isArray(list) ? list : [list]);
 }
 
+const TDX_FREEWAY_CCTV_URL = 'https://tdx.transportdata.tw/api/basic/v2/Road/Traffic/CCTV/Freeway?$format=JSON';
+
+/** TDX 的國道 CCTV 欄位與 MOTC 2.0 相同；回傳格式可能是 { CCTVs: [...] } 或陣列。 */
+export function normalizeTdxFreewayCctv(payload: unknown): Camera[] {
+  const record = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : null;
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(record?.CCTVs) ? record!.CCTVs as unknown[] : [];
+  return normalizeFreewayMotc20Cctv(list);
+}
+
+async function fetchTdxFreewayCameras(): Promise<Camera[]> {
+  const token = await getTdxAccessToken();
+  const res = await fetch(TDX_FREEWAY_CCTV_URL, {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`TDX freeway CCTV HTTP ${res.status}`);
+  return normalizeTdxFreewayCctv(await res.json());
+}
+
 export async function fetchFreewayCameras(): Promise<Camera[]> {
+  // 高公局主機不接受國外連線；有 TDX 金鑰時優先用 TDX（可從 Vercel 連線）。
+  if (hasTdxCredentials()) {
+    try {
+      const cameras = await fetchTdxFreewayCameras();
+      if (cameras.length > 0) {
+        console.log(`[freeway] TDX fetched ${cameras.length} cameras`);
+        return cameras;
+      }
+      console.warn('[freeway] TDX returned 0 cameras, trying freeway open data');
+    } catch (error) {
+      console.warn('[freeway] TDX error:', describeFetchError(error), ', trying freeway open data');
+    }
+  }
   try {
     const cameras = await fetchMotc20FreewayCameras();
     if (cameras.length > 0) {

@@ -1,4 +1,5 @@
 import type { Camera } from '@/types/camera';
+import { cameraSnapshotSource } from '@/lib/camera-image';
 
 /** 自選監視器清單：純函式，方便測試；儲存與 UI 在 hooks / components。 */
 
@@ -72,8 +73,5 @@ export function snapshotRefreshBucket(now = Date.now(), intervalMs = 30_000): st
 }
 
 export function playlistSnapshotUrl(camera: Camera, bucket?: string): string | null {
-  const source = camera.snapshotUrl || camera.streamUrl;
-  if (!source) return null;
-  const refresh = bucket ? `&r=${encodeURIComponent(bucket)}` : '';
-  return `/api/proxy/snapshot?url=${encodeURIComponent(source)}&t=${encodeURIComponent(camera.id)}${refresh}`;
+  return cameraSnapshotSource(camera, bucket)?.src ?? null;
 }

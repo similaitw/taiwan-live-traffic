@@ -26,7 +26,10 @@
 - [x] Vercel Functions 區域改為 `hnd1`（東京），讓台灣政府資料來源能在時限內回應（原 iad1 抓國道資料逾時）。
 - [x] regression tests：playlist、freeway open data、driving context。
 - [x] Preview 實測（2026-12-23，hnd1）：省道 2,195 支、CWA 雨量 1,329 站正常。
-- [ ] **國道仍無資料**：`tisvcloud.freeway.gov.tw` 與 `cctvs.freeway.gov.tw` 從台灣以外連線一律 connect timeout（美東 iad1、東京 hnd1 都一樣），Vercel 沒有台灣區域。下一步：申請 TDX 金鑰後由 TDX 取國道 CCTV 清單／即時車速，國道影像改由使用者手機瀏覽器直接載入（不經 Vercel 代理）。
+- [x] 國道來源 `tisvcloud.freeway.gov.tw` 與 `cctvs.freeway.gov.tw` 從台灣以外連線一律 connect timeout（美東 iad1、東京 hnd1 都一樣），Vercel 沒有台灣區域。
+- [x] 改寫：有 TDX 金鑰時國道 CCTV 清單由 TDX 取得（`/v2/Road/Traffic/CCTV/Freeway`），國道車速／路段本來就走 TDX。
+- [x] 國道影像（`cctvs.freeway.gov.tw`）改由使用者瀏覽器直接載入，不經 Vercel 代理；快照取到第一張畫面就畫到 canvas 並關閉 MJPEG 串流，省手機流量（`components/CameraSnapshotImage.tsx`、`lib/camera-image.ts`）。其他來源仍走有白名單的代理。
+- [ ] 使用者申請 TDX、環境部金鑰並設定 Vercel 環境變數後，實測國道清單、國道影像在手機上直接載入、壅塞與 AQI 圖層。
 - [ ] 375 / 768 / 1280 版面實測。
 - [ ] 縣市監視器：公路局 county 來源目前回傳 0 筆；改走 TDX City CCTV 需金鑰，且各縣市影像主機要加進代理白名單，另開任務。
 

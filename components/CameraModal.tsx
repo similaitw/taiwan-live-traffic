@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Camera, CameraStatus } from '@/types/camera';
 import { usePassiveCameraStatus } from '@/hooks/usePassiveCameraStatus';
+import CameraSnapshotImage from './CameraSnapshotImage';
+import { cameraLiveSource, cameraSnapshotSource } from '@/lib/camera-image';
 
 const TYPE_LABEL: Record<Camera['type'], string> = {
   freeway: '國道',
@@ -137,13 +139,8 @@ export default function CameraModal({ camera, onClose }: Props) {
 
   if (!camera) return null;
 
-  const snapshotSrc = camera.snapshotUrl || camera.streamUrl;
-  const proxySnapshot = snapshotSrc
-    ? `/api/proxy/snapshot?url=${encodeURIComponent(snapshotSrc)}`
-    : null;
-  const proxyStream = camera.streamUrl
-    ? `/api/proxy/image?url=${encodeURIComponent(camera.streamUrl)}`
-    : null;
+  const proxySnapshot = cameraSnapshotSource(camera)?.src ?? null;
+  const proxyStream = cameraLiveSource(camera)?.src ?? null;
   const typeStyle = TYPE_STYLES[camera.type];
   const passiveStatus = PASSIVE_STATUS[observation.status];
   const checkedAt = observation.lastCheckedAt
@@ -245,8 +242,9 @@ export default function CameraModal({ camera, onClose }: Props) {
           ) : (
             <>
               {proxySnapshot && (
-                <img
-                  src={proxySnapshot}
+                <CameraSnapshotImage
+                  key={camera.id}
+                  camera={camera}
                   alt={`${camera.name} 快照`}
                   className="absolute inset-0 w-full h-full object-contain"
                   style={{ zIndex: 1 }}
